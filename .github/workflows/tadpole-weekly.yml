@@ -22,12 +22,16 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      # The dedup log lives in the Actions cache. A cache entry can never be
+      # changed once saved, so each run saves a new entry under its own key and
+      # the next run restores the newest one through restore-keys.
       - name: Restore upload dedup log
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: uploaded_keys.txt
-          key: uploaded-keys-v1
-          save-always: true
+          key: uploaded-keys-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            uploaded-keys-
 
       - name: Sync photos from Tadpoles to Google Photos
         env:
@@ -39,3 +43,12 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         run: python tadpole_sync.py
+
+      # Save even when the sync fails partway, so photos it already uploaded
+      # are not uploaded again next time.
+      - name: Save upload dedup log
+        if: always() && hashFiles('uploaded_keys.txt') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: uploaded_keys.txt
+          key: uploaded-keys-${{ github.run_id }}-${{ github.run_attempt }}
