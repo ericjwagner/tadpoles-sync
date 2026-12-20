@@ -8,7 +8,11 @@ name: Keep scheduled sync alive
 # Each run:
 #   1. Re-enables tadpole-weekly.yml and this workflow through the REST API
 #      (a no-op if they are already enabled; self-heals if one was disabled).
-#   2. If the default branch has had no commit for 40+ days, pushes one small
+#   2. Restores the upload dedup log from the Actions cache. GitHub removes a
+#      cache entry that has not been read for 7 days, and the sync only runs
+#      weekly, so without this read the log can expire right before Sunday's
+#      run and photos get uploaded twice. Reading it on Wednesday keeps it.
+#   3. If the default branch has had no commit for 40+ days, pushes one small
 #      commit that updates .github/keepalive, so the repository has real
 #      activity well before day 60. With commits from you, it does nothing.
 
@@ -45,6 +49,14 @@ jobs:
             gh api --method PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
             echo "Enabled ${wf}"
           done
+
+      - name: Keep the upload dedup log from expiring
+        uses: actions/cache/restore@v4
+        with:
+          path: uploaded_keys.txt
+          key: uploaded-keys-keepalive-never-saved
+          restore-keys: |
+            uploaded-keys-
 
       - name: Commit a keepalive marker if the branch has been quiet
         run: |
